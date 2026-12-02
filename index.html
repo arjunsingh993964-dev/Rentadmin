@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sasamusa Admin</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--pri:#2f55d4;--pri2:#4f7cf0;--txt:#1b2238;--mut:#6b7590;--ok:#12a150;--bad:#d93a3a;--line:#e4e8f2}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+  body{background:var(--bg);color:var(--txt);min-height:100vh;display:flex;justify-content:center}
+  .app{width:100%;max-width:480px;min-height:100vh;padding-bottom:40px}
+  .hero{background:linear-gradient(135deg,#1f2f6b,var(--pri));color:#fff;padding:30px 20px 56px;border-radius:0 0 28px 28px}
+  .hero h1{font-size:21px}
+  .hi{display:block;font-size:.82em;font-weight:400;color:var(--mut);margin-top:2px}
+  .hero .hi{color:#fff;opacity:.8}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .wrap{padding:0 16px;margin-top:-34px}
+  .card{background:var(--card);border-radius:18px;padding:18px;box-shadow:0 6px 20px rgba(30,50,120,.08);margin-bottom:14px}
+  .card h3{font-size:16px;margin-bottom:10px}
+  button{border:none;border-radius:10px;padding:11px 14px;font-size:14px;font-weight:600;cursor:pointer;background:var(--pri);color:#fff;line-height:1.25}
+  button .hi{color:#fff;opacity:.8}
+  button:disabled{opacity:.5}
+  .full{width:100%;margin-top:12px;padding:13px;font-size:16px}
+  .out{background:rgba(255,255,255,.2);padding:8px 12px}
+  input{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:12px;font-size:17px;outline:none;background:#fff}
+  label{display:block;font-size:13px;margin:12px 0 5px}
+  .msg{font-size:13px;margin-top:10px;min-height:16px;color:var(--mut)}
+  .msg.err{color:var(--bad)}
+  .hidden{display:none}
+  .total{font-size:34px;font-weight:700}
+  .t{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .t .n{font-weight:700;font-size:16px}
+  .t .m{font-size:13px;color:var(--mut);margin-top:2px}
+  .t .d{font-size:26px;font-weight:700;margin:6px 0}
+  .t .d.zero{color:var(--ok)}
+  .late{color:var(--bad);font-weight:600}
+  .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .acts button{background:#eef2ff;color:var(--pri);padding:9px 8px;font-size:13px}
+  .acts button .hi{color:var(--pri)}
+  .acts button.cash{background:#fff4e0;color:#b36b00}.acts button.cash .hi{color:#b36b00}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .row:last-child{border-bottom:none}
+  .tag{font-size:11px;padding:3px 8px;border-radius:20px;background:#e6f7ee;color:var(--ok);font-weight:600;height:fit-content}
+  .tag.cash{background:#fff4e0;color:#b36b00}
+  .sheetbg{position:fixed;inset:0;background:rgba(10,20,50,.5);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+  .sheet{background:#fff;width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:20px 18px 26px;max-height:90vh;overflow:auto}
+  .sheet h3{font-size:17px}
+  .ghost{background:transparent;color:var(--mut);margin-top:6px;width:100%}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- LOGIN -->
+  <div id="loginView">
+    <div class="hero"><h1>Admin Panel</h1><span class="hi">(एडमिन पैनल)</span></div>
+    <div class="wrap">
+      <div class="card">
+        <label for="pw" style="margin-top:0">Admin password<span class="hi">(एडमिन पासवर्ड)</span></label>
+        <input id="pw" type="password" autocomplete="current-password">
+        <button class="full" id="loginBtn">Log in<span class="hi">(लॉगिन करें)</span></button>
+        <div class="msg" id="msg0"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL -->
+  <div id="panel" class="hidden">
+    <div class="hero">
+      <div class="top">
+        <div><h1>Sasamusa Admin</h1><span class="hi">(एडमिन पैनल)</span></div>
+        <button class="out" id="logoutBtn">Logout</button>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="card">
+        <div style="font-size:14px;color:var(--mut)">Total pending<span class="hi">(कुल बकाया)</span></div>
+        <div class="total" id="total">₹0</div>
+        <div class="msg" id="pendCount"></div>
+      </div>
+      <div class="card">
+        <h3>Tenants<span class="hi">(किरायेदार)</span></h3>
+        <div id="list"></div>
+      </div>
+      <div class="card">
+        <h3>Recent payments<span class="hi">(हाल के पेमेंट)</span></h3>
+        <div id="recent"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sheetbg hidden" id="sheetbg">
+  <div class="sheet">
+    <h3 id="sheetTitle"></h3>
+    <div id="sheetFields"></div>
+    <button class="full" id="saveBtn">Save<span class="hi">(सेव करें)</span></button>
+    <button class="ghost" id="cancelBtn">Cancel</button>
+    <div class="msg" id="sheetMsg"></div>
+  </div>
+</div>
+
+<script>
+const API_BASE = "https://jolly-disk-478bsasamusarent.ankiteeepad009.workers.dev";
+const $ = id => document.getElementById(id);
+let token = sessionStorage.getItem("srb_admin") || "";
+let data = null, cur = null, mode = "";
+
+const rupee = v => "₹" + Number(v).toLocaleString("en-IN");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtDT = s => new Date(s.replace(" ", "T") + "Z").toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
+const fmtD = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+const todayIST = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+const say = (id, t, err) => { const e = $(id); e.textContent = t || ""; e.className = "msg" + (err ? " err" : ""); };
+
+async function api(path, body) {
+  const opt = { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token } };
+  if (body) opt.body = JSON.stringify(body);
+  let r;
+  try { r = await fetch(API_BASE + path, opt); } catch { const e = new Error("Internet ya server ki dikkat"); e.status = 0; throw e; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || "Error"); e.status = r.status; throw e; }
+  return j;
+}
+
+/* ---- Login ---- */
+$("loginBtn").onclick = async () => {
+  $("loginBtn").disabled = true; say("msg0", "Checking...");
+  try {
+    token = (await api("/api/admin/login", { password: $("pw").value })).token;
+    sessionStorage.setItem("srb_admin", token);
+    $("pw").value = ""; say("msg0", "");
+    await load();
+  } catch (e) { say("msg0", e.message, true); }
+  $("loginBtn").disabled = false;
+};
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
+function logout() { sessionStorage.removeItem("srb_admin"); token = ""; $("panel").classList.add("hidden"); $("loginView").classList.remove("hidden"); }
+$("logoutBtn").onclick = logout;
+
+/* ---- Load + render ---- */
+async function load() {
+  try { data = await api("/api/admin/overview"); }
+  catch (e) { if (e.status === 401) return logout(); say("pendCount", e.message, true); return; }
+  $("loginView").classList.add("hidden"); $("panel").classList.remove("hidden");
+  const total = data.tenants.reduce((s, t) => s + t.due, 0);
+  const pend = data.tenants.filter(t => t.due > 0).length;
+  $("total").textContent = rupee(total);
+  say("pendCount", `${pend} of ${data.tenants.length} tenants have pending dues (${pend} किरायेदारों का बकाया है)`);
+  $("list").innerHTML = data.tenants.map(t => {
+    const late = t.due > 0 && t.due_date && t.due_date < todayIST();
+    return `<div class="t">
+      <div class="n">${esc(t.name)}</div>
+      <div class="m">${t.mobile ? "+91 " + esc(t.mobile) : "No number (नंबर नहीं जुड़ा)"}</div>
+      <div class="d ${t.due <= 0 ? "zero" : ""}">${rupee(t.due)}</div>
+      ${t.due_date && t.due > 0 ? `<div class="m ${late ? "late" : ""}">Due date: ${fmtD(t.due_date)}${late ? " (overdue)" : ""}</div>` : ""}
+      <div class="acts">
+        <button data-m="charge" data-id="${t.id}">+ Add charge<span class="hi">(बकाया जोड़ें)</span></button>
+        <button class="cash" data-m="cash" data-id="${t.id}">Cash received<span class="hi">(नकद मिला)</span></button>
+        <button data-m="mobile" data-id="${t.id}">Edit number<span class="hi">(नंबर बदलें)</span></button>
+        <button data-m="setdue" data-id="${t.id}">Set due<span class="hi">(बकाया सुधारें)</span></button>
+      </div></div>`;
+  }).join("");
+  document.querySelectorAll(".acts button").forEach(b => b.onclick = () => openSheet(b.dataset.m, Number(b.dataset.id)));
+  $("recent").innerHTML = data.recent.map(r => {
+    const cash = r.method === "CASH";
+    return `<div class="row"><span><b>${esc(r.name)}</b><br><small style="color:var(--mut)">${fmtDT(r.at)}${r.note ? " · " + esc(r.note) : ""}</small></span>
+      <span style="text-align:right"><b>${rupee(r.amount)}</b><br><span class="tag ${cash ? "cash" : ""}">${cash ? "Cash" : "Online"}</span></span></div>`;
+  }).join("") || '<div class="msg">No payments yet (अभी कोई पेमेंट नहीं)</div>';
+}
+
+/* ---- Bottom sheet forms ---- */
+const FORMS = {
+  charge: { title: "Add charge (बकाया जोड़ें)", path: "/api/admin/charge",
+    fields: [["amount", "Amount ₹ (राशि)", "number"], ["due_date", "Due date, optional (अंतिम तारीख)", "date"]] },
+  cash: { title: "Cash received (नकद मिला)", path: "/api/admin/cash",
+    fields: [["amount", "Cash amount ₹ (नकद राशि)", "number"], ["note", "Note, optional (नोट)", "text"]] },
+  mobile: { title: "Edit number (नंबर बदलें)", path: "/api/admin/set-mobile",
+    fields: [["mobile", "10 digit mobile (मोबाइल नंबर)", "tel"]] },
+  setdue: { title: "Set due directly (बकाया सुधारें)", path: "/api/admin/set-due",
+    fields: [["due", "New total due ₹ (नया कुल बकाया)", "number"], ["due_date", "Due date, optional (अंतिम तारीख)", "date"]] },
+};
+
+function openSheet(m, id) {
+  mode = m; cur = data.tenants.find(t => t.id === id);
+  const f = FORMS[m];
+  $("sheetTitle").textContent = f.title + " – " + cur.name;
+  $("sheetFields").innerHTML = f.fields.map(([k, label, type]) =>
+    `<label for="f_${k}">${label}</label><input id="f_${k}" type="${type}" ${type === "number" ? 'inputmode="numeric"' : ""} ${type === "tel" ? 'inputmode="numeric" maxlength="10"' : ""}>`).join("");
+  if (m === "setdue") $("f_due").value = cur.due;
+  if (m === "mobile" && cur.mobile) $("f_mobile").value = cur.mobile;
+  say("sheetMsg", "");
+  $("sheetbg").classList.remove("hidden");
+}
+function closeSheet() { $("sheetbg").classList.add("hidden"); }
+$("cancelBtn").onclick = closeSheet;
+
+$("saveBtn").onclick = async () => {
+  const f = FORMS[mode], body = { tenant_id: cur.id };
+  f.fields.forEach(([k]) => { const v = $("f_" + k).value.trim(); if (v !== "") body[k] = v; });
+  if (mode === "cash" && !confirm(`Record ${rupee(body.amount || 0)} cash from ${cur.name}?`)) return;
+  $("saveBtn").disabled = true; say("sheetMsg", "Saving...");
+  try { await api(f.path, body); closeSheet(); await load(); }
+  catch (e) { say("sheetMsg", e.message, true); }
+  $("saveBtn").disabled = false;
+};
+
+if (token) load();
+</script>
+</body>
+</html>

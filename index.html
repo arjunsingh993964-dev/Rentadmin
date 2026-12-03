@@ -35,6 +35,10 @@
   .t .d{font-size:26px;font-weight:700;margin:6px 0}
   .t .d.zero{color:var(--ok)}
   .late{color:var(--bad);font-weight:600}
+  .st{font-size:12px;padding:3px 10px;border-radius:20px;font-weight:600;vertical-align:middle;margin-left:8px}
+  .st.paid{background:#e6f7ee;color:var(--ok)}.st.part{background:#fff4e0;color:#b36b00}.st.pend{background:#fde8e8;color:var(--bad)}
+  .rec{font-size:13px;margin-top:6px}.rec b{color:var(--ok)}
+  .mon{font-size:12px;color:var(--mut);margin-top:4px;line-height:1.6}
   .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .acts button{background:#eef2ff;color:var(--pri);padding:9px 8px;font-size:13px}
   .acts button .hi{color:var(--pri)}
@@ -77,6 +81,7 @@
       <div class="card">
         <div style="font-size:14px;color:var(--mut)">Total pending<span class="hi">(कुल बकाया)</span></div>
         <div class="total" id="total">₹0</div>
+        <div class="msg" id="recvTotal"></div>
         <div class="msg" id="pendCount"></div>
         <button class="full" id="cfBtn" style="background:#eef2ff;color:var(--pri)">Check Cashfree connection<span class="hi" style="color:var(--pri)">(Cashfree कनेक्शन जाँचें)</span></button>
         <pre id="cfOut" class="msg" style="white-space:pre-wrap;word-break:break-all;font-size:12px"></pre>
@@ -97,6 +102,8 @@
   <div class="sheet">
     <h3 id="sheetTitle"></h3>
     <div id="sheetFields"></div>
+    <label for="f_pw">Admin password<span class="hi">(एडमिन पासवर्ड, ज़रूरी)</span></label>
+    <input id="f_pw" type="password" autocomplete="current-password">
     <button class="full" id="saveBtn">Save<span class="hi">(सेव करें)</span></button>
     <button class="ghost" id="cancelBtn">Cancel</button>
     <div class="msg" id="sheetMsg"></div>
@@ -113,6 +120,7 @@ const rupee = v => "₹" + Number(v).toLocaleString("en-IN");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtDT = s => new Date(s.replace(" ", "T") + "Z").toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
 const fmtD = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+const monLabel = ym => new Date(ym + "-01T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 const todayIST = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 const say = (id, t, err) => { const e = $(id); e.textContent = t || ""; e.className = "msg" + (err ? " err" : ""); };
 
@@ -149,13 +157,21 @@ async function load() {
   const total = data.tenants.reduce((s, t) => s + t.due, 0);
   const pend = data.tenants.filter(t => t.due > 0).length;
   $("total").textContent = rupee(total);
+  const recvAll = data.months.filter(x => x.ym === data.current_month).reduce((s, x) => s + x.total, 0);
+  $("recvTotal").textContent = "Received in " + monLabel(data.current_month) + " (इस महीने मिला): " + rupee(recvAll);
   say("pendCount", `${pend} of ${data.tenants.length} tenants have pending dues (${pend} किरायेदारों का बकाया है)`);
   $("list").innerHTML = data.tenants.map(t => {
     const late = t.due > 0 && t.due_date && t.due_date < todayIST();
+    const mm = data.months.filter(x => x.tenant_id === t.id);
+    const rec = (mm.find(x => x.ym === data.current_month) || {}).total || 0;
+    const st = t.due <= 0 ? ["paid", "Paid (जमा)"] : rec > 0 ? ["part", "Partial (आंशिक)"] : ["pend", "Pending (बाकी)"];
+    const mon = mm.slice(0, 6).map(x => monLabel(x.ym) + " " + rupee(x.total)).join(" · ");
     return `<div class="t">
       <div class="n">${esc(t.name)}</div>
       <div class="m">${t.mobile ? "+91 " + esc(t.mobile) : "No number (नंबर नहीं जुड़ा)"}</div>
-      <div class="d ${t.due <= 0 ? "zero" : ""}">${rupee(t.due)}</div>
+      <div class="d ${t.due <= 0 ? "zero" : ""}">${rupee(t.due)}<span class="st ${st[0]}">${st[1]}</span></div>
+      <div class="rec">Received in ${monLabel(data.current_month)} (इस महीने मिला): <b>${rupee(rec)}</b></div>
+      ${mon ? `<div class="mon">Month-wise (महीने के हिसाब से): ${mon}</div>` : ""}
       ${t.due_date && t.due > 0 ? `<div class="m ${late ? "late" : ""}">Due date: ${fmtD(t.due_date)}${late ? " (overdue)" : ""}</div>` : ""}
       <div class="acts">
         <button data-m="charge" data-id="${t.id}">+ Add charge<span class="hi">(बकाया जोड़ें)</span></button>
@@ -193,6 +209,7 @@ function openSheet(m, id) {
   if (m === "setdue") $("f_due").value = cur.due;
   if (m === "mobile" && cur.mobile) $("f_mobile").value = cur.mobile;
   say("sheetMsg", "");
+  $("f_pw").value = "";
   $("sheetbg").classList.remove("hidden");
 }
 function closeSheet() { $("sheetbg").classList.add("hidden"); }
@@ -201,9 +218,11 @@ $("cancelBtn").onclick = closeSheet;
 $("saveBtn").onclick = async () => {
   const f = FORMS[mode], body = { tenant_id: cur.id };
   f.fields.forEach(([k]) => { const v = $("f_" + k).value.trim(); if (v !== "") body[k] = v; });
+  body.password = $("f_pw").value;
+  if (!body.password) return say("sheetMsg", "Enter admin password (पासवर्ड डालें)", true);
   if (mode === "cash" && !confirm(`Record ${rupee(body.amount || 0)} cash from ${cur.name}?`)) return;
   $("saveBtn").disabled = true; say("sheetMsg", "Saving...");
-  try { await api(f.path, body); closeSheet(); await load(); }
+  try { await api(f.path, body); $("f_pw").value = ""; closeSheet(); await load(); }
   catch (e) { say("sheetMsg", e.message, true); }
   $("saveBtn").disabled = false;
 };

@@ -27,7 +27,7 @@
   label{display:block;font-size:13px;margin:12px 0 5px}
   .msg{font-size:13px;margin-top:10px;min-height:16px;color:var(--mut)}
   .msg.err{color:var(--bad)}
-  .hidden{display:none}
+  .hidden{display:none !important}
   .total{font-size:34px;font-weight:700}
   .t{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
   .t .n{font-weight:700;font-size:16px}
@@ -78,6 +78,8 @@
         <div style="font-size:14px;color:var(--mut)">Total pending<span class="hi">(कुल बकाया)</span></div>
         <div class="total" id="total">₹0</div>
         <div class="msg" id="pendCount"></div>
+        <button class="full" id="cfBtn" style="background:#eef2ff;color:var(--pri)">Check Cashfree connection<span class="hi" style="color:var(--pri)">(Cashfree कनेक्शन जाँचें)</span></button>
+        <pre id="cfOut" class="msg" style="white-space:pre-wrap;word-break:break-all;font-size:12px"></pre>
       </div>
       <div class="card">
         <h3>Tenants<span class="hi">(किरायेदार)</span></h3>
@@ -204,6 +206,12 @@ $("saveBtn").onclick = async () => {
   try { await api(f.path, body); closeSheet(); await load(); }
   catch (e) { say("sheetMsg", e.message, true); }
   $("saveBtn").disabled = false;
+};
+
+$("cfBtn").onclick = async () => {
+  $("cfOut").textContent = "Checking...";
+  try { $("cfOut").textContent = JSON.stringify(await api("/api/admin/cf-check"), null, 2); }
+  catch (e) { $("cfOut").textContent = e.message; }
 };
 
 if (token) load();

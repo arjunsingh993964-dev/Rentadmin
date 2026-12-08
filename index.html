@@ -47,6 +47,8 @@
   .row:last-child{border-bottom:none}
   .tag{font-size:11px;padding:3px 8px;border-radius:20px;background:#e6f7ee;color:var(--ok);font-weight:600;height:fit-content}
   .tag.cash{background:#fff4e0;color:#b36b00}
+  .pin{border:2px solid var(--pri);background:#f7f9ff;margin-top:14px;margin-bottom:0}
+  .pinlbl{font-size:11px;font-weight:700;color:var(--pri);letter-spacing:.4px;margin-bottom:4px}
   .sheetbg{position:fixed;inset:0;background:rgba(10,20,50,.5);display:flex;align-items:flex-end;justify-content:center;z-index:9}
   .sheet{background:#fff;width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:20px 18px 26px;max-height:90vh;overflow:auto}
   .sheet h3{font-size:17px}
@@ -85,6 +87,8 @@
         <div class="msg" id="pendCount"></div>
         <button class="full" id="cfBtn" style="background:#eef2ff;color:var(--pri)">Check Cashfree connection<span class="hi" style="color:var(--pri)">(Cashfree कनेक्शन जाँचें)</span></button>
         <pre id="cfOut" class="msg" style="white-space:pre-wrap;word-break:break-all;font-size:12px"></pre>
+        <!-- Pinned: Santosh Singh -->
+        <div id="pinned"></div>
       </div>
       <div class="card">
         <h3>Tenants<span class="hi">(किरायेदार)</span></h3>
@@ -112,11 +116,21 @@
 
 <script>
 const API_BASE = "https://jolly-disk-478bsasamusarent.ankiteeepad009.workers.dev";
+const PIN_NAME = /santosh\s*singh/i;   // pinned tenant (top of panel)
+const PIN_DEFAULT_DUE = -1500;         // shown if tenant not found in data
 const $ = id => document.getElementById(id);
-let token = sessionStorage.getItem("srb_admin") || "";
+
+/* Login yaad rakhne ke liye localStorage (app band karne par bhi bacha rehta hai) */
+const TOKEN_KEY = "srb_admin";
+const store = {
+  get() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } },
+  set(v) { try { localStorage.setItem(TOKEN_KEY, v); } catch {} },
+  del() { try { localStorage.removeItem(TOKEN_KEY); } catch {} }
+};
+let token = store.get();
 let data = null, cur = null, mode = "";
 
-const rupee = v => "₹" + Number(v).toLocaleString("en-IN");
+const rupee = v => { v = Number(v); return (v < 0 ? "-₹" : "₹") + Math.abs(v).toLocaleString("en-IN"); };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtDT = s => new Date(s.replace(" ", "T") + "Z").toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
 const fmtD = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -139,15 +153,41 @@ $("loginBtn").onclick = async () => {
   $("loginBtn").disabled = true; say("msg0", "Checking...");
   try {
     token = (await api("/api/admin/login", { password: $("pw").value })).token;
-    sessionStorage.setItem("srb_admin", token);
+    store.set(token);
     $("pw").value = ""; say("msg0", "");
     await load();
   } catch (e) { say("msg0", e.message, true); }
   $("loginBtn").disabled = false;
 };
 $("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").click(); });
-function logout() { sessionStorage.removeItem("srb_admin"); token = ""; $("panel").classList.add("hidden"); $("loginView").classList.remove("hidden"); }
+function logout() { store.del(); token = ""; $("panel").classList.add("hidden"); $("loginView").classList.remove("hidden"); }
 $("logoutBtn").onclick = logout;
+
+/* ---- Tenant card ---- */
+function tenantCard(t, pinned) {
+  const mm = data.months.filter(x => x.tenant_id === t.id);
+  const rec = (mm.find(x => x.ym === data.current_month) || {}).total || 0;
+  const late = t.due > 0 && t.due_date && t.due_date < todayIST();
+  const st = t.due <= 0 ? ["paid", "Paid (जमा)"] : rec > 0 ? ["part", "Partial (आंशिक)"] : ["pend", "Pending (बाकी)"];
+  const mon = mm.filter(x => x.ym < data.current_month).sort((a, b) => b.ym.localeCompare(a.ym)).slice(0, 6)
+    .map(x => monLabel(x.ym) + " " + rupee(x.total)).join(" · ");
+  const real = t.id != null;
+  return `<div class="t ${pinned ? "pin" : ""}">
+    ${pinned ? '<div class="pinlbl">★ PINNED</div>' : ""}
+    <div class="n">${esc(t.name)}</div>
+    <div class="m">${t.mobile ? "+91 " + esc(t.mobile) : "No number (नंबर नहीं जुड़ा)"}</div>
+    <div class="d ${t.due <= 0 ? "zero" : ""}">${rupee(t.due)}<span class="st ${st[0]}">${st[1]}</span></div>
+    ${real ? `<div class="rec">Received in ${monLabel(data.current_month)} (इस महीने मिला): <b>${rupee(rec)}</b></div>` : ""}
+    ${mon ? `<div class="mon">Previous months (पिछले महीने): ${mon}</div>` : ""}
+    ${t.due_date && t.due > 0 ? `<div class="m ${late ? "late" : ""}">Due date: ${fmtD(t.due_date)}${late ? " (overdue)" : ""}</div>` : ""}
+    ${real ? `<div class="acts">
+      <button data-m="charge" data-id="${t.id}">+ Add charge<span class="hi">(बकाया जोड़ें)</span></button>
+      <button class="cash" data-m="cash" data-id="${t.id}">Cash received<span class="hi">(नकद मिला)</span></button>
+      <button data-m="mobile" data-id="${t.id}">Edit number<span class="hi">(नंबर बदलें)</span></button>
+      <button data-m="setdue" data-id="${t.id}">Set due<span class="hi">(बकाया सुधारें)</span></button>
+    </div>` : `<div class="msg err">Tenant list me is naam se koi nahi mila, isliye cash add nahi ho sakta (list me naam "Santosh Singh" hona chahiye).</div>`}
+  </div>`;
+}
 
 /* ---- Load + render ---- */
 async function load() {
@@ -160,26 +200,11 @@ async function load() {
   const recvAll = data.months.filter(x => x.ym === data.current_month).reduce((s, x) => s + x.total, 0);
   $("recvTotal").textContent = "Received in " + monLabel(data.current_month) + " (इस महीने मिला): " + rupee(recvAll);
   say("pendCount", `${pend} of ${data.tenants.length} tenants have pending dues (${pend} किरायेदारों का बकाया है)`);
-  $("list").innerHTML = data.tenants.map(t => {
-    const late = t.due > 0 && t.due_date && t.due_date < todayIST();
-    const mm = data.months.filter(x => x.tenant_id === t.id);
-    const rec = (mm.find(x => x.ym === data.current_month) || {}).total || 0;
-    const st = t.due <= 0 ? ["paid", "Paid (जमा)"] : rec > 0 ? ["part", "Partial (आंशिक)"] : ["pend", "Pending (बाकी)"];
-    const mon = mm.slice(0, 6).map(x => monLabel(x.ym) + " " + rupee(x.total)).join(" · ");
-    return `<div class="t">
-      <div class="n">${esc(t.name)}</div>
-      <div class="m">${t.mobile ? "+91 " + esc(t.mobile) : "No number (नंबर नहीं जुड़ा)"}</div>
-      <div class="d ${t.due <= 0 ? "zero" : ""}">${rupee(t.due)}<span class="st ${st[0]}">${st[1]}</span></div>
-      <div class="rec">Received in ${monLabel(data.current_month)} (इस महीने मिला): <b>${rupee(rec)}</b></div>
-      ${mon ? `<div class="mon">Month-wise (महीने के हिसाब से): ${mon}</div>` : ""}
-      ${t.due_date && t.due > 0 ? `<div class="m ${late ? "late" : ""}">Due date: ${fmtD(t.due_date)}${late ? " (overdue)" : ""}</div>` : ""}
-      <div class="acts">
-        <button data-m="charge" data-id="${t.id}">+ Add charge<span class="hi">(बकाया जोड़ें)</span></button>
-        <button class="cash" data-m="cash" data-id="${t.id}">Cash received<span class="hi">(नकद मिला)</span></button>
-        <button data-m="mobile" data-id="${t.id}">Edit number<span class="hi">(नंबर बदलें)</span></button>
-        <button data-m="setdue" data-id="${t.id}">Set due<span class="hi">(बकाया सुधारें)</span></button>
-      </div></div>`;
-  }).join("");
+
+  const pinT = data.tenants.find(t => PIN_NAME.test(t.name));
+  $("pinned").innerHTML = tenantCard(pinT || { id: null, name: "Santosh Singh", mobile: "", due: PIN_DEFAULT_DUE }, true);
+  $("list").innerHTML = data.tenants.filter(t => t !== pinT).map(t => tenantCard(t, false)).join("");
+
   document.querySelectorAll(".acts button").forEach(b => b.onclick = () => openSheet(b.dataset.m, Number(b.dataset.id)));
   $("recent").innerHTML = data.recent.map(r => {
     const cash = r.method === "CASH";

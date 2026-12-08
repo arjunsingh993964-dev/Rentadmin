@@ -116,8 +116,6 @@
 
 <script>
 const API_BASE = "https://jolly-disk-478bsasamusarent.ankiteeepad009.workers.dev";
-const PIN_NAME = /santosh\s*singh/i;   // pinned tenant (top of panel)
-const PIN_DEFAULT_DUE = -1500;         // shown if tenant not found in data
 const $ = id => document.getElementById(id);
 
 /* Login yaad rakhne ke liye localStorage (app band karne par bhi bacha rehta hai) */
@@ -163,6 +161,33 @@ $("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("loginBtn").
 function logout() { store.del(); token = ""; $("panel").classList.add("hidden"); $("loginView").classList.remove("hidden"); }
 $("logoutBtn").onclick = logout;
 
+/* ---- Santosh Singh (kirayedar nahi, sirf admin panel ka khata; is phone/browser me save hota hai) ---- */
+const SK = "srb_santosh";
+function sGet() {
+  try { const j = JSON.parse(localStorage.getItem(SK)); if (j && typeof j.bal === "number") return j; } catch {}
+  return { bal: 1500, log: [] };
+}
+function sSet(s) { try { localStorage.setItem(SK, JSON.stringify(s)); } catch {} }
+function santoshCard() {
+  const s = sGet();
+  const log = s.log.slice(-5).reverse().map(l =>
+    `<div class="row"><span>${l.type === "dep" ? "Deposit (जमा)" : "Withdrawal (निकासी)"}<br><small style="color:var(--mut)">${esc(l.at)}</small></span>
+     <b style="color:${l.type === "dep" ? "var(--ok)" : "var(--bad)"}">${l.type === "dep" ? "+" : "-"}${rupee(l.amt)}</b></div>`).join("");
+  return `<div class="t pin">
+    <div class="pinlbl">★ PINNED</div>
+    <div class="n">Santosh Singh</div>
+    <div class="m">Balance (बचत)</div>
+    <div class="d ${s.bal >= 0 ? "zero" : ""}" style="${s.bal < 0 ? "color:var(--bad)" : ""}">${s.bal > 0 ? "+" : ""}${rupee(s.bal)}</div>
+    <div class="acts">
+      <button class="cash" data-s="dep">Deposit cash<span class="hi">(नकद जमा)</span></button>
+      <button data-s="wd">Withdrawal<span class="hi">(निकासी)</span></button>
+    </div>
+    ${log ? `<div style="margin-top:10px">${log}</div>` : ""}
+  </div>`;
+}
+const monLong = ym => new Date(ym + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+const prevYM = ym => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 2, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+
 /* ---- Tenant card ---- */
 function tenantCard(t, pinned) {
   const mm = data.months.filter(x => x.tenant_id === t.id);
@@ -177,7 +202,8 @@ function tenantCard(t, pinned) {
     <div class="n">${esc(t.name)}</div>
     <div class="m">${t.mobile ? "+91 " + esc(t.mobile) : "No number (नंबर नहीं जुड़ा)"}</div>
     <div class="d ${t.due <= 0 ? "zero" : ""}">${rupee(t.due)}<span class="st ${st[0]}">${st[1]}</span></div>
-    ${real ? `<div class="rec">Received in ${monLabel(data.current_month)} (इस महीने मिला): <b>${rupee(rec)}</b></div>` : ""}
+    ${real ? `<div class="rec">Received in ${monLabel(data.current_month)} (इस महीने मिला): <b>${rupee(rec)}</b></div>
+    <div class="rec" style="margin-top:2px">Rent of month (किराया किस महीने का): <b style="color:var(--pri)">${monLong(prevYM(data.current_month))}</b></div>` : ""}
     ${mon ? `<div class="mon">Previous months (पिछले महीने): ${mon}</div>` : ""}
     ${t.due_date && t.due > 0 ? `<div class="m ${late ? "late" : ""}">Due date: ${fmtD(t.due_date)}${late ? " (overdue)" : ""}</div>` : ""}
     ${real ? `<div class="acts">
@@ -201,11 +227,11 @@ async function load() {
   $("recvTotal").textContent = "Received in " + monLabel(data.current_month) + " (इस महीने मिला): " + rupee(recvAll);
   say("pendCount", `${pend} of ${data.tenants.length} tenants have pending dues (${pend} किरायेदारों का बकाया है)`);
 
-  const pinT = data.tenants.find(t => PIN_NAME.test(t.name));
-  $("pinned").innerHTML = tenantCard(pinT || { id: null, name: "Santosh Singh", mobile: "", due: PIN_DEFAULT_DUE }, true);
-  $("list").innerHTML = data.tenants.filter(t => t !== pinT).map(t => tenantCard(t, false)).join("");
+  $("pinned").innerHTML = santoshCard();
+  $("list").innerHTML = data.tenants.map(t => tenantCard(t, false)).join("");
 
-  document.querySelectorAll(".acts button").forEach(b => b.onclick = () => openSheet(b.dataset.m, Number(b.dataset.id)));
+  document.querySelectorAll(".acts button[data-m]").forEach(b => b.onclick = () => openSheet(b.dataset.m, Number(b.dataset.id)));
+  document.querySelectorAll(".acts button[data-s]").forEach(b => b.onclick = () => openSheet("s" + b.dataset.s));
   $("recent").innerHTML = data.recent.map(r => {
     const cash = r.method === "CASH";
     return `<div class="row"><span><b>${esc(r.name)}</b><br><small style="color:var(--mut)">${fmtDT(r.at)}${r.note ? " · " + esc(r.note) : ""}</small></span>
@@ -223,10 +249,14 @@ const FORMS = {
     fields: [["mobile", "10 digit mobile (मोबाइल नंबर)", "tel"]] },
   setdue: { title: "Set due directly (बकाया सुधारें)", path: "/api/admin/set-due",
     fields: [["due", "New total due ₹ (नया कुल बकाया)", "number"], ["due_date", "Due date, optional (अंतिम तारीख)", "date"]] },
+  sdep: { title: "Deposit cash (नकद जमा)",
+    fields: [["amount", "Amount ₹ (राशि)", "number"]] },
+  swd: { title: "Withdrawal (निकासी)",
+    fields: [["amount", "Amount ₹ (राशि)", "number"]] },
 };
 
 function openSheet(m, id) {
-  mode = m; cur = data.tenants.find(t => t.id === id);
+  mode = m; cur = (m === "sdep" || m === "swd") ? { name: "Santosh Singh" } : data.tenants.find(t => t.id === id);
   const f = FORMS[m];
   $("sheetTitle").textContent = f.title + " – " + cur.name;
   $("sheetFields").innerHTML = f.fields.map(([k, label, type]) =>
@@ -245,6 +275,23 @@ $("saveBtn").onclick = async () => {
   f.fields.forEach(([k]) => { const v = $("f_" + k).value.trim(); if (v !== "") body[k] = v; });
   body.password = $("f_pw").value;
   if (!body.password) return say("sheetMsg", "Enter admin password (पासवर्ड डालें)", true);
+  if (mode === "sdep" || mode === "swd") {
+    const amt = Number(body.amount);
+    if (!(amt > 0)) return say("sheetMsg", "Sahi amount daalein (राशि डालें)", true);
+    if (!confirm(`${mode === "sdep" ? "Deposit" : "Withdraw"} ${rupee(amt)} - Santosh Singh?`)) return;
+    $("saveBtn").disabled = true; say("sheetMsg", "Saving...");
+    try {
+      await api("/api/admin/login", { password: body.password }); // password check
+      const s = sGet();
+      s.bal += mode === "sdep" ? amt : -amt;
+      s.log.push({ type: mode === "sdep" ? "dep" : "wd", amt, at: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }) });
+      s.log = s.log.slice(-50);
+      sSet(s);
+      $("f_pw").value = ""; closeSheet(); await load();
+    } catch (e) { say("sheetMsg", e.status === 401 ? "Password galat hai (पासवर्ड गलत)" : e.message, true); }
+    $("saveBtn").disabled = false;
+    return;
+  }
   if (mode === "cash" && !confirm(`Record ${rupee(body.amount || 0)} cash from ${cur.name}?`)) return;
   $("saveBtn").disabled = true; say("sheetMsg", "Saving...");
   try { await api(f.path, body); $("f_pw").value = ""; closeSheet(); await load(); }
